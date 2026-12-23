@@ -1,0 +1,5 @@
+Mecari, Copyright Google LLC, Apache License 2.0 (LICENSE.txt).
+Source: https://github.com/google/mecari
+Unmodified WebAssembly and JavaScript runtime from https://google.github.io/mecari/
+Models: https://github.com/google/mecari/releases/tag/models-20261212
+Audia supplies index.html and readings.js for offline inference.

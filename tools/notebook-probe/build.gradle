@@ -1,0 +1,7 @@
+plugins { id 'com.android.application' version '9.0.1' }
+android {
+ namespace 'local.scribe.notebookread'
+ compileSdk 36
+ defaultConfig { minSdk 34; targetSdk 35 }
+ compileOptions { sourceCompatibility JavaVersion.VERSION_11; targetCompatibility JavaVersion.VERSION_11 }
+}

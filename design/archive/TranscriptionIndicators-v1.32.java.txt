@@ -1,0 +1,173 @@
+package local.scribe.livetranscript;
+
+import android.animation.ValueAnimator;
+import android.content.Context;
+import android.content.res.ColorStateList;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
+import android.view.View;
+import android.view.animation.LinearInterpolator;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+
+final class TranscriptionIndicators extends LinearLayout {
+    private static final int ACCENT = 0xff008577;
+    private static final int PILL_BACKGROUND = 0xffe5f3f0;
+    private static final int PILL_TEXT = 0xff0b534d;
+
+    private final ProgressBar spinner;
+    private final ProgressBar ring;
+    private final TextView percentage;
+    private final StageIcon ringIcon;
+    private final StageIcon pillIcon;
+    private final ValueAnimator pulse;
+    private boolean visible;
+    private boolean downloading;
+
+    TranscriptionIndicators(Context context) {
+        super(context);
+        setGravity(Gravity.CENTER_VERTICAL);
+        setContentDescription("Transcribing episode");
+        setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
+
+        FrameLayout circle = new FrameLayout(context);
+        circle.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        LayoutParams circleParams = new LayoutParams(dp(28), dp(28));
+        circleParams.setMarginEnd(dp(6));
+        addView(circle, circleParams);
+
+        ring = new ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal);
+        ring.setProgressDrawable(context.getDrawable(R.drawable.transcription_progress_ring));
+        ring.setPadding(0, 0, 0, 0);
+        ring.setMax(100);
+        ring.setVisibility(GONE);
+        circle.addView(ring, new FrameLayout.LayoutParams(-1, -1));
+
+        spinner = new ProgressBar(context, null, android.R.attr.progressBarStyleSmall);
+        spinner.setIndeterminateTintList(ColorStateList.valueOf(ACCENT));
+        circle.addView(spinner, new FrameLayout.LayoutParams(-1, -1));
+
+        ringIcon = new StageIcon(context);
+        circle.addView(ringIcon, new FrameLayout.LayoutParams(dp(16), dp(16), Gravity.CENTER));
+
+        LinearLayout pill = new LinearLayout(context);
+        pill.setGravity(Gravity.CENTER);
+        pill.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(PILL_BACKGROUND);
+        background.setCornerRadius(dp(14));
+        pill.setBackground(background);
+        addView(pill, new LayoutParams(dp(62), dp(28)));
+
+        percentage = new TextView(context);
+        percentage.setGravity(Gravity.CENTER);
+        percentage.setTextColor(PILL_TEXT);
+        percentage.setTextSize(12);
+        percentage.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        percentage.setVisibility(GONE);
+        LayoutParams label = new LayoutParams(-2, -2);
+        label.setMarginEnd(dp(4));
+        pill.addView(percentage, label);
+        pillIcon = new StageIcon(context);
+        pill.addView(pillIcon, new LayoutParams(dp(16), dp(16)));
+
+        pulse = ValueAnimator.ofFloat(0f, 1f);
+        pulse.setDuration(900);
+        pulse.setInterpolator(new LinearInterpolator());
+        pulse.setRepeatCount(ValueAnimator.INFINITE);
+        pulse.addUpdateListener(animation -> {
+            float phase = animation.getAnimatedFraction();
+            ringIcon.setPhase(phase);
+            pillIcon.setPhase(phase);
+        });
+        setVisibility(GONE);
+    }
+
+    void showProgress(boolean active, boolean download, int percent) {
+        boolean wasMeasured = downloading == download && ring.getVisibility() == VISIBLE;
+        boolean measured = active && percent >= 0;
+        if (downloading != download) {
+            downloading = download;
+            setContentDescription(download ? "Downloading episode" : "Transcribing episode");
+            ringIcon.invalidate();
+            pillIcon.invalidate();
+        }
+        if (!active) setVisibility(GONE);
+        ring.setVisibility(measured ? VISIBLE : GONE);
+        spinner.setVisibility(active && !measured ? VISIBLE : GONE);
+        percentage.setVisibility(measured ? VISIBLE : GONE);
+        if (measured && (!wasMeasured || ring.getProgress() != percent)) {
+            ring.setProgress(percent, wasMeasured);
+            String label = percent + "%";
+            percentage.setText(label);
+            setStateDescription(label);
+        } else if (!measured && getStateDescription() != null) {
+            setStateDescription(null);
+        }
+        if (active) setVisibility(VISIBLE);
+        updatePulse();
+    }
+
+    @Override public void onVisibilityAggregated(boolean isVisible) {
+        super.onVisibilityAggregated(isVisible);
+        visible = isVisible;
+        updatePulse();
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        visible = false;
+        pulse.cancel();
+        super.onDetachedFromWindow();
+    }
+
+    private void updatePulse() {
+        boolean animate = visible && ValueAnimator.areAnimatorsEnabled();
+        if (animate && !pulse.isStarted()) pulse.start();
+        else if (!animate && pulse.isStarted()) pulse.cancel();
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private final class StageIcon extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private float phase;
+
+        StageIcon(Context context) {
+            super(context);
+            paint.setColor(ACCENT);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeWidth(1.8f);
+        }
+
+        void setPhase(float phase) {
+            this.phase = phase;
+            invalidate();
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            canvas.scale(getWidth() / 16f, getHeight() / 16f);
+            double angle = phase * 2 * Math.PI;
+            if (downloading) {
+                float tip = 10f - (float) Math.cos(angle);
+                canvas.drawLine(8, tip - 7, 8, tip, paint);
+                canvas.drawLine(4, tip - 4, 8, tip, paint);
+                canvas.drawLine(12, tip - 4, 8, tip, paint);
+                canvas.drawLine(3, 14, 13, 14, paint);
+            } else {
+                for (int i = -2; i <= 2; i++) {
+                    float x = 8 + 3 * i;
+                    float height = 1 + (5 - 2 * Math.abs(i))
+                            * (0.64f + 0.36f * (float) Math.cos(angle - i * 1.5));
+                    canvas.drawLine(x, 8 - height, x, 8 + height, paint);
+                }
+            }
+        }
+    }
+}

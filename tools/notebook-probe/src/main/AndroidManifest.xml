@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+ <queries><package android:name="com.google.android.apps.labs.language.tailwind"/></queries>
+ <application android:allowBackup="false"/>
+ <instrumentation android:name=".Check" android:targetPackage="local.scribe.notebookread"/>
+</manifest>
